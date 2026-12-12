@@ -226,6 +226,7 @@ dd{margin:0;overflow-wrap:anywhere}
   <section class="cal" id="calView" hidden></section>
 </div>
 
+<p style="text-align:center;color:var(--muted);font-size:12px;margin:18px 0 8px">App version b5b9313e1a · updated 12 Dec 2026</p>
 <dialog id="dlg"></dialog>
 
 <script type="text/plain" id="csv1">
@@ -1599,9 +1600,16 @@ $('#file').onchange=e=>readFile(e.target.files[0]);
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',e=>{e.preventDefault();readFile(e.dataTransfer.files[0])});
 setInterval(()=>{if(!$('#dlg').open&&S.view!=='list')render()},5*60*1000);
-/* ---- PWA: offline support (the Install app button lives in timetable.html) ---- */
-if('serviceWorker' in navigator&&location.protocol!=='file:')
-  navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* ---- PWA: offline support and automatic updates (the Install app button lives in timetable.html) ---- */
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  const hadController=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController&&!reloaded){reloaded=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    const check=()=>reg.update().catch(()=>{});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});
+    setInterval(check,60*60*1000);
+  }).catch(()=>{});
+}
 openSem(SEM);
 </script>
 </body>

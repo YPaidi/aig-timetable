@@ -5,7 +5,7 @@ Reads timetable.html (the single-file version) and writes the folder docs/ plus 
 GitHub Pages serves docs/ (Settings > Pages > Deploy from branch: main, folder /docs).
 Run it again after every change to timetable.html so both versions stay the same.
 """
-import hashlib, json, pathlib, shutil, zipfile
+import datetime, hashlib, json, pathlib, shutil, zipfile
 from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -32,23 +32,31 @@ HEAD = f"""<link rel="manifest" href="manifest.webmanifest">
 """
 
 APP_JS = """
-/* ---- PWA: offline support (the Install app button lives in timetable.html) ---- */
-if('serviceWorker' in navigator&&location.protocol!=='file:')
-  navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* ---- PWA: offline support and automatic updates (the Install app button lives in timetable.html) ---- */
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  const hadController=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController&&!reloaded){reloaded=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    const check=()=>reg.update().catch(()=>{});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});
+    setInterval(check,60*60*1000);
+  }).catch(()=>{});
+}
 """
 
 SW = """/* Service worker: keeps the timetable available offline.
-   Pages: network first (always fresh when online), cached copy when offline.
+   Pages: network first, always checked with the server (no-cache), cached copy when offline.
+   GitHub Pages sends max-age=600, so without no-cache the browser could hand back a 10-minute-old page.
    Icons and manifest: cache first. */
 const CACHE='aig-timetable-__VERSION__';
 const ASSETS=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()))});
+self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
   const req=e.request;
   if(req.method!=='GET'||new URL(req.url).origin!==location.origin)return;
   if(req.mode==='navigate'){
-    e.respondWith(fetch(req).then(res=>{const copy=res.clone();caches.open(CACHE).then(c=>c.put('index.html',copy));return res})
+    e.respondWith(fetch(req.url,{cache:'no-cache',credentials:'same-origin'}).then(res=>{if(res.ok){const copy=res.clone();caches.open(CACHE).then(c=>c.put('index.html',copy))}return res})
       .catch(()=>caches.match('index.html')));
     return;
   }
@@ -116,10 +124,13 @@ def make_icon(size, maskable=False, corner=True):
 
 def main():
     html = SRC.read_text(encoding="utf-8")
-    version = hashlib.sha1(html.encode()).hexdigest()[:10]
+    version = hashlib.sha1((html + SW + APP_JS + HEAD).encode()).hexdigest()[:10]  # changes when the page or the app code changes
     html = replace_once(html, '<meta name="viewport" content="width=device-width, initial-scale=1">',
                         '<meta name="viewport" content="width=device-width, initial-scale=1">\n' + HEAD.rstrip())
     html = replace_once(html, "openSem(SEM);\n</script>", APP_JS.strip("\n") + "\nopenSem(SEM);\n</script>")
+    built = datetime.date.today().strftime("%d %b %Y")
+    html = replace_once(html, '<dialog id="dlg"></dialog>',
+                        f'<p style="text-align:center;color:var(--muted);font-size:12px;margin:18px 0 8px">App version {version} · updated {built}</p>\n<dialog id="dlg"></dialog>')
 
     if OUT.exists():
         shutil.rmtree(OUT)
