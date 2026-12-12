@@ -32,21 +32,9 @@ HEAD = f"""<link rel="manifest" href="manifest.webmanifest">
 """
 
 APP_JS = """
-/* ---- PWA: offline support and "Install app" button ---- */
-{
-  const btn=$('#installBtn');let deferred=null;
-  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
-  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;btn.hidden=false});
-  addEventListener('appinstalled',()=>{btn.hidden=true;deferred=null});
-  if(ios&&!standalone)btn.hidden=false;
-  btn.onclick=async()=>{
-    if(deferred){deferred.prompt();await deferred.userChoice;deferred=null;btn.hidden=true}
-    else note('On iPhone or iPad: tap the Share button in Safari, then "Add to Home Screen".');
-  };
-  if('serviceWorker' in navigator&&location.protocol!=='file:')
-    navigator.serviceWorker.register('sw.js').catch(()=>{});
-}
+/* ---- PWA: offline support (the Install app button lives in timetable.html) ---- */
+if('serviceWorker' in navigator&&location.protocol!=='file:')
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
 """
 
 SW = """/* Service worker: keeps the timetable available offline.
@@ -131,8 +119,6 @@ def main():
     version = hashlib.sha1(html.encode()).hexdigest()[:10]
     html = replace_once(html, '<meta name="viewport" content="width=device-width, initial-scale=1">',
                         '<meta name="viewport" content="width=device-width, initial-scale=1">\n' + HEAD.rstrip())
-    html = replace_once(html, '<button class="btn" id="loadBtn"',
-                        '<button class="btn" id="installBtn" hidden>Install app</button>\n    <button class="btn" id="loadBtn"')
     html = replace_once(html, "openSem(SEM);\n</script>", APP_JS.strip("\n") + "\nopenSem(SEM);\n</script>")
 
     if OUT.exists():

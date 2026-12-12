@@ -1,7 +1,7 @@
 /* Service worker: keeps the timetable available offline.
    Pages: network first (always fresh when online), cached copy when offline.
    Icons and manifest: cache first. */
-const CACHE='aig-timetable-ba4a2fd66b';
+const CACHE='aig-timetable-6660c1f9de';
 const ASSETS=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

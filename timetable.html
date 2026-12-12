@@ -38,6 +38,11 @@ header .sub{color:var(--muted);font-size:13px}
 header .sp{flex:1}
 .btn{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
 .btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:650}
+.btn.primary:hover{filter:brightness(1.1)}
+.inst ol{margin:6px 0 14px;padding-left:22px}.inst li{margin:4px 0}.inst h4{margin:14px 0 0;font-size:14px}.inst .mine{color:var(--accent)}
+.inst .applink{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--surface2);border-radius:8px;padding:10px 12px;margin:8px 0}
+.inst .applink a{color:var(--accent);font-weight:650;overflow-wrap:anywhere}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
 .controls{padding:12px;display:grid;gap:10px;margin-bottom:12px}
 .r{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -172,6 +177,7 @@ dd{margin:0;overflow-wrap:anywhere}
       <div class="sub" id="subtitle"></div>
     </div>
     <div class="sp"></div>
+    <button class="btn primary" id="installBtn" title="Install this timetable as an app on your phone or computer">Install app</button>
     <button class="btn" id="loadBtn" title="Open another TimeEdit CSV export (or drop one on the page)">Open another CSV…</button>
     <input type="file" id="file" accept=".csv,text/csv" hidden>
     <button class="btn" id="printBtn">Print</button>
@@ -208,7 +214,6 @@ dd{margin:0;overflow-wrap:anywhere}
     <span><b>× N</b> parallel sections at the same time (click to see them all)</span>
     <span><b style="color:var(--warn)">!</b> Overlaps another session with the same lecturer or room</span>
   </div>
-  <div class="fixes" id="fixes"></div>
   </div>
   <section class="cal" id="calView" hidden></section>
 </div>
@@ -1186,8 +1191,8 @@ let EV=[],DAYS=[],ROOMS=[],LECTS=[],BLK=[],T0=480,T1=1140,FIXED=[];
 const DEF=()=>({view:'week',day:null,q:'',course:'',lect:'',room:'',areas:[],years:[],types:[],clash:false});
 const SEMS=[{id:'1',label:'Semester 1',src:'#csv1'},{id:'2',label:'Semester 2',src:'#csv2'}].filter(s=>document.querySelector(s.src));
 let S=DEF(),SEM=SEMS[0].id;
-try{const s=localStorage.getItem('tt-sem');if(SEMS.some(x=>x.id===s)||s==='cal')SEM=s}catch(e){}
-if(location.hash==='#calendar')SEM='cal';
+const hashSem=()=>{const h=location.hash.slice(1);return h==='sem1'?'1':h==='sem2'?'2':'cal'};
+SEM=hashSem();
 try{Object.assign(S,JSON.parse(localStorage.getItem('tt-state2')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('tt-state2',JSON.stringify(S))}catch(e){}};
 
@@ -1254,7 +1259,6 @@ function load(text,label){
   $('#title').textContent=pre+' Timetable'+(sem?' · '+sem:'');
   document.title=pre+' Timetable'+(sem?' · '+sem:'');
   $('#subtitle').textContent=[uni,'Weekly timetable',codes.length+' courses'].filter(Boolean).join(' · ');
-  $('#fixes').textContent=FIXED.length?'Corrections applied to the TimeEdit data: '+FIXED.map(f=>f.note).join('; ')+'.':'';
   const courses=[...new Map(EV.map(e=>[e.code,e.title])).entries()].sort();
   $('#course').innerHTML='<option value="">All courses</option>'+courses.map(([c,t])=>`<option value="${esc(c)}">${esc(c)} — ${esc(t)}</option>`).join('');
   $('#lect').innerHTML='<option value="">All lecturers</option>'+LECTS.map(l=>`<option>${esc(l)}</option>`).join('');
@@ -1522,6 +1526,39 @@ function renderCal(){
   $('#calView').innerHTML=h;
 }
 
+/* ---- Install button: installs the PWA, or explains how on each device ---- */
+const APP_URL='https://ypaidi.github.io/aig-timetable/';
+{
+  const btn=$('#installBtn');let deferred=null;
+  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  if(standalone)btn.hidden=true;
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e});
+  addEventListener('appinstalled',()=>{btn.hidden=true;deferred=null});
+  btn.onclick=async()=>{
+    if(deferred){deferred.prompt();const r=await deferred.userChoice;deferred=null;if(r.outcome==='accepted')btn.hidden=true;return}
+    installHelp();
+  };
+}
+function installHelp(){
+  const ua=navigator.userAgent;
+  const ios=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),android=/android/i.test(ua);
+  const isApp=!!document.querySelector('link[rel="manifest"]');
+  const mine=k=>(k==='ios'&&ios)||(k==='android'&&android)||(k==='pc'&&!ios&&!android)?' <span class="mine">(your device)</span>':'';
+  const blocks={
+    ios:`<h4>iPhone / iPad${mine('ios')}</h4><ol><li>Open the app link in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (square with an arrow).</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>`,
+    android:`<h4>Android${mine('android')}</h4><ol><li>Open the app link in <b>Chrome</b>.</li><li>Tap <b>Install app</b> at the top of the page, or open the <b>⋮</b> menu and choose <b>Install app</b> / <b>Add to Home screen</b>.</li></ol>`,
+    pc:`<h4>Computer${mine('pc')}</h4><ol><li>Open the app link in <b>Chrome</b> or <b>Edge</b>.</li><li>Click the install icon at the right of the address bar, or <b>Install app</b> on the page.</li></ol>`};
+  const order=ios?['ios','android','pc']:android?['android','ios','pc']:['pc','android','ios'];
+  $('#dlg').className='k-lec';
+  $('#dlg').innerHTML=`<div class="dh"><div><h2>Install the timetable app</h2><p>Opens like an app, full screen, and works offline.</p></div><button class="btn x" id="dx" aria-label="Close">✕</button></div>
+    <div class="sec inst">${isApp?'':`<p>Installing works from the app's own website. Open this link on your phone:</p>
+      <div class="applink"><a href="${APP_URL}" target="_blank" rel="noopener">${APP_URL}</a><button class="btn" id="copyApp">Copy link</button></div>`}
+      ${order.map(k=>blocks[k]).join('')}</div>`;
+  const cp=$('#copyApp');
+  if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(APP_URL);cp.textContent='Copied'}catch(e){cp.textContent='Copy failed: select the link instead'}};
+  $('#dlg').showModal();
+}
+
 document.addEventListener('click',ev=>{
   const t=ev.target;
   if(t.id==='dx'||t===$('#dlg')){$('#dlg').close();return}
@@ -1540,15 +1577,15 @@ let framed=true;try{framed=window.self!==window.top}catch(e){}
 if(framed)$('#printBtn').hidden=true;else $('#printBtn').onclick=()=>print();
 $('#loadBtn').onclick=()=>$('#file').click();
 const readFile=f=>{if(!f)return;const fr=new FileReader();fr.onload=()=>{if(load(String(fr.result),f.name.replace(/\.csv$/i,''))){SEM=null;semTabs()}};fr.readAsText(f)};
-function semTabs(){$('#sems').innerHTML=[...SEMS,{id:'cal',label:'Academic calendar'}].map(s=>`<button role="tab" data-sem="${s.id}" aria-pressed="${s.id===SEM}" aria-selected="${s.id===SEM}">${s.label}</button>`).join('')}
+function semTabs(){$('#sems').innerHTML=[{id:'cal',label:'Home'},...SEMS].map(s=>`<button role="tab" data-sem="${s.id}" aria-pressed="${s.id===SEM}" aria-selected="${s.id===SEM}">${s.label}</button>`).join('')}
 function setHash(h){try{if(h)history.replaceState(null,'','#'+h);else if(location.hash)history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
 function openSem(id){
   if($('#dlg').open)$('#dlg').close();
   const cal=id==='cal';$('#ttView').hidden=cal;$('#calView').hidden=!cal;$('#loadBtn').hidden=cal;
-  if(cal){SEM='cal';try{localStorage.setItem('tt-sem',SEM)}catch(e){}semTabs();setHash('calendar');renderCal();return}
+  if(cal){SEM='cal';try{localStorage.setItem('tt-sem',SEM)}catch(e){}semTabs();setHash('');renderCal();return}
   const s=SEMS.find(x=>x.id===id)||SEMS[0];SEM=s.id;try{localStorage.setItem('tt-sem',SEM)}catch(e){}
-  setHash('');semTabs();load($(s.src).textContent,s.label)}
-addEventListener('hashchange',()=>{if(location.hash==='#calendar'&&SEM!=='cal')openSem('cal')});
+  setHash('sem'+s.id);semTabs();load($(s.src).textContent,s.label)}
+addEventListener('hashchange',()=>{const id=hashSem();if(id!==SEM)openSem(id)});
 $('#sems').addEventListener('click',e=>{const b=e.target.closest('[data-sem]');if(b&&b.dataset.sem!==SEM)openSem(b.dataset.sem)});
 $('#file').onchange=e=>readFile(e.target.files[0]);
 addEventListener('dragover',e=>e.preventDefault());
